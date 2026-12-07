@@ -20,8 +20,6 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-require "strscan"
-
 module PerfectTOML
   VERSION = "0.9.1"
 
@@ -320,9 +318,35 @@ module PerfectTOML
 
   class ParseError < StandardError; end
 
+  if "".respond_to?(:byteindex)
+    # The part of StringScanner that Parser uses, so that parsing does not load strscan
+    class Scanner # :nodoc:
+      ANCHORED = {}.compare_by_identity
+
+      attr_reader :string
+      attr_accessor :pos
+
+      def initialize(str) = (@string, @pos = String.new(str), 0)
+      def eos? = @pos >= @string.bytesize
+      def peek(len) = @string.byteslice(@pos, len)
+      def [](i) = @match&.[](i)
+      def unscan = (@pos, @match = @prev, nil)
+      def check(re) = skip(re) && (@pos = @prev; @match[0])
+      def scan(re) = skip(re) && @match[0]
+
+      def skip(re)
+        @prev, @match = @pos, @string.byteindex(ANCHORED[re] ||= /\G#{ re }/, @pos) && $~
+        @match && (@pos = @match.byteoffset(0)[1]) - @prev
+      end
+    end
+  else
+    require "strscan"
+    Scanner = StringScanner # :nodoc: (String#byteindex is only in Ruby 3.2 and later)
+  end
+
   class Parser # :nodoc:
     def initialize(src, version, symbolize_names)
-      @s = StringScanner.new(src)
+      @s = Scanner.new(src)
       @symbolize_names = symbolize_names
       @root_node = @topic_node = Node.new(1, nil)
 
