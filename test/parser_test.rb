@@ -158,6 +158,18 @@ qux # comment
     assert_equal(exp, PerfectTOML.parse(toml, version: "1.1.0"))
   end
 
+  def test_parse_without_strscan
+    omit "String#byteindex requires Ruby 3.2" unless "".respond_to?(:byteindex)
+
+    script = <<~'END'
+      require "perfect_toml"
+      PerfectTOML.parse("a = [1, 'b', \"c\\td\", 1979-05-27T07:32:00Z]\n[e]\nf = { g = true }\n")
+      print $LOADED_FEATURES.grep(%r{/strscan\.(?:so|bundle|rb)\z}).inspect, defined?(StringScanner).inspect
+    END
+    lib = File.expand_path("../lib", __dir__)
+    assert_equal("[]nil", IO.popen([RbConfig.ruby, "--disable-gems", "-I", lib, "-e", script], &:read))
+  end
+
   def test_unsupported_toml_version
     assert_raise(ArgumentError, "unsupported TOML version: \"0.5.0\"") do
       PerfectTOML.parse("", version: "0.5.0")
